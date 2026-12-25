@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0;net11.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot Condition="'$(PublishAotSample)' == 'true'">true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\S3Sharp\S3Sharp.csproj" />
+    <ProjectReference Include="..\..\src\S3Sharp.TouchSocket\S3Sharp.TouchSocket.csproj" />
+  </ItemGroup>
+</Project>

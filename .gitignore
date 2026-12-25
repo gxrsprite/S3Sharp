@@ -1,0 +1,11 @@
+# Build & local outputs
+/artifacts/
+/temp/
+/.local/
+/bin/
+/obj/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
