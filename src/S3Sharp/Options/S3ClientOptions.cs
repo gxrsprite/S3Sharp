@@ -9,6 +9,9 @@ namespace S3Sharp.Options;
 /// </summary>
 public sealed class S3ClientOptions
 {
+    /// <summary>Copy settings while retaining references to injected clients and factories.</summary>
+    public S3ClientOptions Clone() => (S3ClientOptions)MemberwiseClone();
+
     /// <summary>S3 服务端端点（如 "http://127.0.0.1:9000" 或 "https://s3.amazonaws.com"）。</summary>
     public required Uri Endpoint { get; set; }
 

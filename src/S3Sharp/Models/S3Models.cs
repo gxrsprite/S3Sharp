@@ -63,6 +63,12 @@ public sealed class ListObjectsV2Result
 /// <summary>对象元数据（HeadObject / GetObject 响应头）。</summary>
 public sealed class S3ObjectMetadata
 {
+    /// <summary>Object version returned by S3.</summary>
+    public string? VersionId { get; set; }
+
+    /// <summary>Raw Content-Range for partial responses.</summary>
+    public string? ContentRange { get; set; }
+
     /// <summary>字节长度。</summary>
     public long ContentLength { get; set; }
     /// <summary>内容类型。</summary>

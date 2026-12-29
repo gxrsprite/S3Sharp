@@ -782,6 +782,8 @@ public sealed class S3Client : IDisposable
     {
         var meta = new S3ObjectMetadata
         {
+            VersionId = response.GetHeader("x-amz-version-id"),
+            ContentRange = response.GetHeader("Content-Range"),
             ContentLength = response.ContentLength,
             ContentType = response.ContentType,
             ETag = response.GetHeader("ETag")?.Trim('"'),

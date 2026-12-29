@@ -1,7 +1,7 @@
 # Build & local outputs
 /artifacts/
 /temp/
-/.local/
+.local/
 /bin/
 /obj/
 *.user

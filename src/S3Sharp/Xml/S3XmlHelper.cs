@@ -265,8 +265,15 @@ public static class S3XmlHelper
     public static CompleteMultipartUploadResult ParseCompleteMultipartUpload(ReadOnlyMemory<byte> xmlBytes)
     {
         var result = new CompleteMultipartUploadResult();
-        if (xmlBytes.IsEmpty) return result;
         using var reader = CreateReader(xmlBytes);
+        if (reader.MoveToContent() == XmlNodeType.Element && reader.LocalName == "Error")
+        {
+            var error = ParseError(xmlBytes);
+            throw new Exceptions.S3Exception(error?.Message ?? "Multipart completion failed.",
+                200, error?.Code, error?.RequestId);
+        }
+        if (reader.LocalName != "CompleteMultipartUploadResult")
+            throw new InvalidDataException("Invalid multipart completion document.");
         var advance = true;
         while (!advance || reader.Read())
         {
@@ -282,6 +289,8 @@ public static class S3XmlHelper
                 }
             }
         }
+        if (string.IsNullOrWhiteSpace(result.ETag))
+            throw new InvalidDataException("Multipart completion is missing the ETag.");
         return result;
     }
 

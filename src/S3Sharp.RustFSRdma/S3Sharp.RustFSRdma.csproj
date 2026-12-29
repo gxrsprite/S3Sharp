@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>S3Sharp transfers for RustFS NIXL/UCX with HTTP fallback and direct CUDA downloads.</Description>
+    <NixlBridge Condition="'$(NixlBridge)' == ''">$(RepoRoot)artifacts/native/linux-x64/Release/libs3sharp_nixl.so</NixlBridge>
+    <NixlBridge Condition="!Exists('$(NixlBridge)') And Exists('../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so')">../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so</NixlBridge>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <WindowsNixlBridge Condition="'$(WindowsNixlBridge)' == ''">$(RepoRoot)artifacts/native/win-x64/Release/s3sharp_nixl.dll</WindowsNixlBridge>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../S3Sharp/S3Sharp.csproj" />
+    <InternalsVisibleTo Include="S3Sharp.RustFSRdma.Tests" />
+    <InternalsVisibleTo Include="S3Sharp.RustFSRdma.ILGPU" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../native/s3sharp_nixl/CMakeLists.txt" Pack="true" PackagePath="native-source/" />
+    <None Include="../../native/s3sharp_nixl/src/bridge.cpp" Pack="true" PackagePath="native-source/src/" />
+    <None Include="../../native/s3sharp_nixl/src/capi_bridge.cpp" Pack="true" PackagePath="native-source/src/" />
+    <None Include="$(WindowsNixlBridge)" Condition="Exists('$(WindowsNixlBridge)')" Link="s3sharp_nixl.dll" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(NixlBridge)" Condition="Exists('$(NixlBridge)')" Link="libs3sharp_nixl.so" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/linux-x64/native/" />
+  </ItemGroup>
+</Project>

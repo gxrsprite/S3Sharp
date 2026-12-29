@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>ILGPU CUDA and staged accelerator transfers for S3Sharp.RustFSRdma.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../S3Sharp.RustFSRdma/S3Sharp.RustFSRdma.csproj" />
+    <PackageReference Include="ILGPU" />
+    <None Include="../S3Sharp.RustFSRdma/README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

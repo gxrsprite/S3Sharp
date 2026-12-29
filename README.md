@@ -8,6 +8,8 @@ Lightweight, high-performance, NativeAOT-ready S3-compatible client for .NET (Mi
 |---|---|---|---|
 | **`S3Sharp`** | Core S3 client using official `System.Net.Http.HttpClient` (`SocketsHttpHandler`) | **Zero** | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
 | **`S3Sharp.TouchSocket`** | Optional `TouchSocket.Http` transport provider (`options.UseTouchSocket()`) | `S3Sharp`, `TouchSocket.Http` | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
+| [`S3Sharp.RustFSRdma`](src/S3Sharp.RustFSRdma/README.md) | Optional RustFS NIXL/UCX transfers to host memory or CUDA pointers | S3Sharp, Linux x64 NIXL/UCX. Experimental Windows x64 DLL requires a separate compatible provider | `net8.0` |
+| [`S3Sharp.RustFSRdma.ILGPU`](src/S3Sharp.RustFSRdma/README.md) | Staged accelerator transfers and direct CUDA downloads | S3Sharp.RustFSRdma, ILGPU 1.5.3 | `net8.0` |
 
 ## Features
 
