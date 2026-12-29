@@ -1,8 +1,8 @@
 # S3Sharp.RustFSRdma 和 S3Sharp.RustFSRdma.ILGPU
 
-**RustFS RDMA is supported on Linux x64 only.** Requires .NET 8, a NIXL-enabled RustFS server, and compatible NIXL and UCX runtimes. Windows and macOS do not support this RDMA path. Direct CUDA downloads are experimental.
+**RustFS RDMA is supported on Linux x64 only.** Targets .NET 8, 9, 10 and 11. Requires a NIXL-enabled RustFS server, and compatible NIXL and UCX runtimes. Windows and macOS do not support this RDMA path. Direct CUDA downloads are experimental.
 
-**RustFS RDMA 仅支持 Linux x64。** Windows 和 macOS 可使用 `S3Sharp` 的普通 HTTP 传输。仓库内的 Windows 实验桥仅供开发测试，正式 NuGet 包不提供 Windows RDMA 支持。
+**RustFS RDMA 仅支持 Linux x64。** 两个包均分别编译为 `net8.0`、`net9.0`、`net10.0` 和 `net11.0`。Windows 和 macOS 可使用 `S3Sharp` 的普通 HTTP 传输。仓库内的 Windows 实验桥仅供开发测试，正式 NuGet 包不提供 Windows RDMA 支持。
 
 ## 安装与运行条件
 

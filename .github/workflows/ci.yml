@@ -15,10 +15,12 @@ jobs:
         with:
           dotnet-version: |
             8.0.x
+            9.0.x
+            10.0.x
             11.0.x
       - run: cmake -S native/s3sharp_nixl -B artifacts/native/win-x64 -A x64
       - run: cmake --build artifacts/native/win-x64 --config Release
-      - run: dotnet test tests/S3Sharp.RustFSRdma.Tests -c Release -f net8.0
+      - run: dotnet test tests/S3Sharp.RustFSRdma.Tests -c Release
 
   build-and-test:
     runs-on: ubuntu-latest
@@ -28,14 +30,12 @@ jobs:
         with:
           dotnet-version: |
             8.0.x
+            9.0.x
             10.0.x
             11.0.x
       - name: Restore
         run: dotnet restore S3Sharp.sln
-      - name: Build & Test (net8.0 & net10.0)
+      - name: Build and test all target frameworks
         run: |
-          dotnet test tests/S3Sharp.UnitTests/S3Sharp.UnitTests.csproj -c Release -f net8.0
-          dotnet test tests/S3Sharp.RustFSRdma.Tests/S3Sharp.RustFSRdma.Tests.csproj -c Release -f net8.0
-          dotnet test tests/S3Sharp.UnitTests/S3Sharp.UnitTests.csproj -c Release -f net10.0
-          dotnet test tests/S3Sharp.IntegrationTests/S3Sharp.IntegrationTests.csproj -c Release -f net8.0
-          dotnet test tests/S3Sharp.IntegrationTests/S3Sharp.IntegrationTests.csproj -c Release -f net10.0
+          dotnet build S3Sharp.sln -c Release --no-restore
+          dotnet test S3Sharp.sln -c Release --no-build

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net8.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Description>ILGPU adapter for S3Sharp.RustFSRdma. RustFS RDMA is supported on Linux x64 only and requires NIXL and UCX. Supports staged accelerator transfers and experimental direct CUDA downloads. Windows RDMA is unsupported.</Description>
+    <Description>ILGPU adapter for S3Sharp.RustFSRdma on .NET 8, 9, 10 and 11. RustFS RDMA is supported on Linux x64 only and requires NIXL and UCX. Supports staged accelerator transfers and experimental direct CUDA downloads. Windows RDMA is unsupported.</Description>
     <PackageTags>s3;rustfs;rdma;roce;nixl;ucx;linux;ilgpu;cuda</PackageTags>
     <PackageReleaseNotes>First release. Linux x64 only for RDMA. ILGPU CPU staging was verified with RustFS 1.1.0 over RoCE v2. Direct CUDA downloads have not been validated on GPU hardware.</PackageReleaseNotes>
   </PropertyGroup>
