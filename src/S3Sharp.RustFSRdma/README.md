@@ -1,28 +1,32 @@
 # S3Sharp.RustFSRdma 和 S3Sharp.RustFSRdma.ILGPU
 
-本扩展实现 [RustFS 1.1.0 的 S3 over RDMA 协议](https://github.com/rustfs/rustfs/blob/1.1.0/docs/operations/nixl-s3-over-rdma.md)。RDMA 模式依赖服务端识别 `x-rustfs-nixl-*` 请求头并返回传输回执。仅支持标准 S3 API 的端点请使用核心库 `S3Sharp`。Auto 只允许在发布内存描述前回退 HTTP，不能用来探测未知服务端。
+**RustFS RDMA is supported on Linux x64 only.** Requires .NET 8, a NIXL-enabled RustFS server, and compatible NIXL and UCX runtimes. Windows and macOS do not support this RDMA path. Direct CUDA downloads are experimental.
 
-.NET 8 预览版。S3Sharp.RustFSRdma 依赖同版 S3Sharp。仅使用外部 CUDA 指针时无需 ILGPU。S3Sharp.RustFSRdma.ILGPU 额外引用 ILGPU 1.5.3。普通 HTTP 不加载 NIXL。NIXL 和 CUDA 路径需要 Linux x64、匹配的原生库与支持 RDMA 的 RustFS。主包包含 C++ 桥接源码。仅在打包时找到 libs3sharp_nixl.so 才会附带 Linux x64 二进制库。NIXL、UCX 和 CUDA 由运行环境提供。
+**RustFS RDMA 仅支持 Linux x64。** Windows 和 macOS 可使用 `S3Sharp` 的普通 HTTP 传输。仓库内的 Windows 实验桥仅供开发测试，正式 NuGet 包不提供 Windows RDMA 支持。
 
-## Windows x64 DLL
+## 安装与运行条件
 
-[NVIDIA NIXL 官方支持范围](https://docs.nvidia.com/nixl/getting-started/quick-start/)目前仅含 Linux。Windows 桥接 DLL 提供实验性的 C ABI 适配，运行真实 RDMA 还需要自行提供兼容的 Windows NIXL 1.5.2 C API 和 UCX 后端。包内没有该后端。仅使用普通 HTTP 或 ILGPU CPU 中转无需安装它。
-
-在仓库根目录运行以下命令，需要 Visual Studio C++ x64 工具和 CMake。
-
-```powershell
-cmake -S native/s3sharp_nixl -B artifacts/native/win-x64 -A x64
-cmake --build artifacts/native/win-x64 --config Release
-dotnet test tests/S3Sharp.RustFSRdma.Tests -c Release -f net8.0
+```bash
+dotnet add package S3Sharp.RustFSRdma --version 1.1.0
 ```
 
-打包时从 `artifacts/native/win-x64/Release` 读取 `s3sharp_nixl.dll`，放入 `runtimes/win-x64/native/`。将受信任的 `nixl_capi.dll` 和依赖放在桥接 DLL 同目录。接口依据为 [NIXL 1.5.2 wrapper.h](https://github.com/houseme/nixl/blob/cc636c83f13d692e85b67e55aed092413d16fb41/src/bindings/rust/wrapper.h)，两端须共用动态 CRT（Release /MD）以释放 metadata。Windows CUDA 驱动使用系统的 `nvcuda.dll`，直接写入仍要求后端支持 VRAM 和 GPUDirect。
+使用 ILGPU 时只需安装下面的适配器，它会引入主包和 ILGPU 1.5.3。
 
-缺少后端或导出符号时，Require 在发布描述前失败，Auto 的主机内存传输可回退 HTTP。部署后新增后端请重启进程。检查返回的 TransferPath，HTTP 成功不能证明 RDMA 可用。
+```bash
+dotnet add package S3Sharp.RustFSRdma.ILGPU --version 1.1.0
+```
 
-对照 RdmaSharp（ff848f3c）的 `native/networkdirect_shim`，其 Windows NetworkDirect 接口传递远程内存地址、长度和 token，并管理独立连接。RustFS 需要 NIXL agent 的 metadata，不能直接用 `yrdma_networkdirect.dll` 替换后端。
+主包包含 `runtimes/linux-x64/native/libs3sharp_nixl.so` 和桥接源码。请另外安装匹配的 [NIXL](https://docs.nvidia.com/nixl/getting-started/quick-start/)、UCX 和 UCX 插件。使用外部 CUDA 指针无需 ILGPU，但需要 CUDA 驱动和支持 CUDA 的 UCX。
 
-参考 RdmaSharp 的后端探测方式，可在应用启动时主动注册并注销一页主机内存。探测不发送 S3 请求，也不验证跨机 RoCE、显存或完整窗口容量。注销失败会抛出 IOException，应停止使用该进程。
+本扩展实现 [RustFS 1.1.0 的 S3 over RDMA 协议](https://github.com/rustfs/rustfs/blob/1.1.0/docs/operations/nixl-s3-over-rdma.md)。RDMA 模式依赖服务端识别 `x-rustfs-nixl-*` 请求头并返回传输回执。仅支持标准 S3 API 的端点请使用核心库 `S3Sharp`。Auto 只允许在发布内存描述前回退 HTTP，不能用来探测未知服务端。
+
+## 1.1.0 验证范围
+
+Linux x64、.NET 8、RustFS 1.1.0、NIXL 1.5.2 和 UCX 1.23.0 环境下，源码和独立 NuGet 消费项目均通过主机内存 RoCE v2 及 ILGPU CPU 中转测试，覆盖分片上传、完整下载和 Range 下载。CUDA 显存直写尚未经 GPU 实机验证。
+
+## 检查本机注册能力
+
+探测会注册并注销一页主机内存，不发送 S3 请求。成功仅说明本机能注册内存，跨机 RoCE 还需检查 UCX 传输路径及网卡计数。注销失败会抛出 IOException，应停止使用该进程。
 
 ```csharp
 var probe = S3Sharp.RustFSRdma.RdmaNative.ProbeHostRegistration();

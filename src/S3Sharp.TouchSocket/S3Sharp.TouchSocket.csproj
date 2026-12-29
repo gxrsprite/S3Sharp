@@ -9,6 +9,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageId>S3Sharp.TouchSocket</PackageId>
+    <PackageReleaseNotes>Updated to S3Sharp 1.1.0. TouchSocket provides HTTP transport. The separate RustFS RDMA extension supports Linux x64 only.</PackageReleaseNotes>
     <Description>TouchSocket.Http transport provider for S3Sharp — enables high-performance pooled TouchSocket.Http connections for S3Sharp.</Description>
     <PackageTags>s3;minio;touchsocket;object-storage;aot;net11</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

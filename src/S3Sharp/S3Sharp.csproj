@@ -9,6 +9,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageId>S3Sharp</PackageId>
+    <PackageReleaseNotes>Adds VersionId and ContentRange to object metadata and detects errors in multipart completion responses, including HTTP 200 error documents. Optional RustFS RDMA transfers are available separately for Linux x64 only. Standard HTTP transfers remain cross-platform.</PackageReleaseNotes>
     <Description>Lightweight, high-performance, NativeAOT-ready S3-compatible client for .NET (MinIO, AWS S3, RustFS, Cloudflare R2, etc.) with zero third-party runtime dependencies on .NET 8+ and optional TouchSocket.Http transport.</Description>
     <PackageTags>s3;minio;aws;object-storage;httpclient;aot;netstandard;net11</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

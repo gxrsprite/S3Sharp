@@ -11,7 +11,7 @@
     <PackageProjectUrl>https://github.com/gxrsprite/S3Sharp</PackageProjectUrl>
     <RepositoryUrl>https://github.com/gxrsprite/S3Sharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
 
     <BaseOutputPath>$(RepoRoot)artifacts/bin/$(MSBuildProjectName)/</BaseOutputPath>
     <BaseIntermediateOutputPath>$(RepoRoot)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>

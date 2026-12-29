@@ -2,7 +2,9 @@
   <PropertyGroup>
     <TargetFrameworks>net8.0</TargetFrameworks>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>S3Sharp transfers for RustFS NIXL/UCX with HTTP fallback and direct CUDA downloads.</Description>
+    <Description>RustFS RDMA transfers for .NET 8 on Linux x64 only. Requires a NIXL-enabled RustFS server, NIXL and UCX. Supports multipart uploads, full and range downloads, and optional HTTP fallback. Windows RDMA is unsupported.</Description>
+    <PackageTags>s3;rustfs;rdma;roce;nixl;ucx;linux</PackageTags>
+    <PackageReleaseNotes>First release. RDMA is supported on Linux x64 only. Includes the Linux bridge. Install NIXL and UCX separately. Host-memory RoCE v2 transfers were verified with RustFS 1.1.0. Direct CUDA downloads are experimental.</PackageReleaseNotes>
     <NixlBridge Condition="'$(NixlBridge)' == ''">$(RepoRoot)artifacts/native/linux-x64/Release/libs3sharp_nixl.so</NixlBridge>
     <NixlBridge Condition="!Exists('$(NixlBridge)') And Exists('../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so')">../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so</NixlBridge>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -16,7 +18,10 @@
     <None Include="../../native/s3sharp_nixl/CMakeLists.txt" Pack="true" PackagePath="native-source/" />
     <None Include="../../native/s3sharp_nixl/src/bridge.cpp" Pack="true" PackagePath="native-source/src/" />
     <None Include="../../native/s3sharp_nixl/src/capi_bridge.cpp" Pack="true" PackagePath="native-source/src/" />
-    <None Include="$(WindowsNixlBridge)" Condition="Exists('$(WindowsNixlBridge)')" Link="s3sharp_nixl.dll" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(WindowsNixlBridge)" Condition="Exists('$(WindowsNixlBridge)')" Link="s3sharp_nixl.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" />
     <None Include="$(NixlBridge)" Condition="Exists('$(NixlBridge)')" Link="libs3sharp_nixl.so" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/linux-x64/native/" />
   </ItemGroup>
+  <Target Name="CheckLinuxNixlBridge" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(NixlBridge)')" Text="Build libs3sharp_nixl.so for Linux x64 or supply -p:NixlBridge=... before packing. See README.md." />
+  </Target>
 </Project>
