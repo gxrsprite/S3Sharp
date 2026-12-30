@@ -17,6 +17,8 @@ public sealed class RdmaObjectClient : IAsyncDisposable
     private readonly HttpClient control;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Func<IWindow> createWindow;
+    internal RdmaBackend Backend => options.Backend;
+    private TransferPath HostPath => Backend == RdmaBackend.CuObject ? TransferPath.CuObjectHost : TransferPath.NixlHost;
     private IWindow? host;
     private bool poisoned;
     private int closed;
@@ -32,19 +34,21 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         settings = source.Clone();
         settings.MaxRetries = 0;
         var ep = settings.Endpoint;
-        if (!Enum.IsDefined(options.Mode) || options.WindowBytes is < 5242880 or > 1073741824 ||
+        if (!Enum.IsDefined(options.Backend) || !Enum.IsDefined(options.Mode) || options.WindowBytes is < 5242880 or > 1073741824 ||
             options.ThresholdBytes < 0 || settings.RequestTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(options));
         if (ep is not { IsAbsoluteUri: true, Scheme: "http" or "https", AbsolutePath: "/", Query: "", Fragment: "", UserInfo: "" })
             throw new ArgumentException("Expected an absolute HTTP(S) origin.");
         if (options.Mode != RdmaMode.Off && (settings.HttpClient != null || settings.TransportFactory != null))
-            throw new ArgumentException("NIXL requires the dedicated transport for all control requests.");
+            throw new ArgumentException("RDMA requires the dedicated transport for all control requests.");
         if (options.Mode != RdmaMode.Off &&
             (ep != options.TrustedEndpoint || !settings.UsePathStyle ||
             (ep.Scheme != "https" && !options.AllowPlaintext) || settings.AllowInsecureTls ||
             settings.UseProxy || settings.Proxy != null))
-            throw new ArgumentException("NIXL requires an explicitly trusted path-style endpoint and direct validated TLS or explicit lab plaintext.");
-        createWindow = factory ?? (() => new NixlWindow(options.WindowBytes, options.UcxDevices));
+            throw new ArgumentException("RDMA requires an explicitly trusted path-style endpoint and direct validated TLS or explicit lab plaintext.");
+        createWindow = factory ?? (() => Backend == RdmaBackend.CuObject
+            ? new CuObjectWindow(options.WindowBytes)
+            : new NixlWindow(options.WindowBytes, options.UcxDevices));
         control = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false, UseProxy = false, UseCookies = false,
@@ -134,7 +138,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         long start, long count, IWindow window, Stream? output, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(meta.ETag))
-            throw new InvalidDataException("A stable ETag is required for NIXL.");
+            throw new InvalidDataException("A stable ETag is required for RDMA.");
         var bytes = output == null ? null : ArrayPool<byte>.Shared.Rent((int)Math.Min(options.WindowBytes, count));
         try
         {
@@ -150,7 +154,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
                 }
                 done += size;
             }
-            return new(count, window.Cuda ? TransferPath.NixlCuda : TransferPath.NixlHost, meta.ETag, meta.VersionId);
+            return new(count, !window.Cuda ? HostPath : Backend == RdmaBackend.CuObject ? TransferPath.CuObjectCuda : TransferPath.NixlCuda, meta.ETag, meta.VersionId);
         }
         finally { if (bytes != null) ArrayPool<byte>.Shared.Return(bytes, true); }
     }
@@ -162,7 +166,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(destination);
         destination.Slice(destinationOffset, length ?? 1);
         return GetCudaAsync(bucket, key, offset, length,
-            (size, devices) => destination.Register(destinationOffset, size, devices), cancellationToken);
+            (size, devices) => destination.Register(destinationOffset, size, devices, Backend), cancellationToken);
     }
 
     internal async Task<TransferResult> GetCudaAsync(string bucket, string key, long offset, long? length,
@@ -171,7 +175,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         await Enter(bucket, key, ct).ConfigureAwait(false);
         try
         {
-            if (options.Mode == RdmaMode.Off) throw new NotSupportedException("NIXL disabled.");
+            if (options.Mode == RdmaMode.Off) throw new NotSupportedException("RDMA disabled.");
             ct.ThrowIfCancellationRequested();
             var meta = await s3.HeadObjectAsync(bucket, key, ct).ConfigureAwait(false);
             var count = Count(meta.ContentLength, offset, length);
@@ -198,7 +202,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         try
         {
             var fallback = Select(length);
-            if (fallback != null)
+            if (fallback != null && length <= options.WindowBytes)
             {
                 var result = await s3.PutObjectAsync(bucket, key, source, length, contentType, cancellationToken: ct).ConfigureAwait(false);
                 return new(length, TransferPath.Http, result.ETag, result.VersionId, fallback);
@@ -216,9 +220,20 @@ public sealed class RdmaObjectClient : IAsyncDisposable
                     {
                         int n = (int)Math.Min(length - done, options.WindowBytes);
                         await source.ReadExactlyAsync(bytes.AsMemory(0, n), ct).ConfigureAwait(false);
-                        host!.Store(bytes, n);
-                        var tag = await Exchange(bucket, key, host, 0, n, id, parts.Count + 1, null, 0, ct).ConfigureAwait(false);
-                        parts.Add(new(parts.Count + 1, tag));
+                        int number = parts.Count + 1;
+                        if (fallback != null)
+                        {
+                            var part = await s3.UploadPartAsync(bucket, key, id, number, bytes.AsMemory(0, n),
+                                cancellationToken: ct).ConfigureAwait(false);
+                            if (string.IsNullOrWhiteSpace(part.ETag)) throw new InvalidDataException("Missing part ETag.");
+                            parts.Add(part);
+                        }
+                        else
+                        {
+                            host!.Store(bytes, n);
+                            var tag = await Exchange(bucket, key, host, 0, n, id, number, null, 0, ct).ConfigureAwait(false);
+                            parts.Add(new(number, tag));
+                        }
                         done += n;
                     }
                 }
@@ -239,7 +254,7 @@ public sealed class RdmaObjectClient : IAsyncDisposable
                 var confirmed = await s3.HeadObjectAsync(bucket, key, ct).ConfigureAwait(false);
                 if (confirmed.ContentLength != length || confirmed.ETag != result.ETag)
                     throw new InvalidDataException("Object changed or commit verification failed.");
-                return new(length, TransferPath.NixlHost, result.ETag, confirmed.VersionId);
+                return new(length, fallback == null ? HostPath : TransferPath.Http, result.ETag, confirmed.VersionId, fallback);
             }
             catch (Exception ex) { throw new CommitUnknownException(id, ex); }
         }
@@ -263,37 +278,43 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         using var request = new HttpRequestMessage(method, target);
         if (request.RequestUri!.AbsoluteUri != target) throw new ArgumentException("URL would be rewritten.");
         if (!get) request.Content = new ByteArrayContent([]);
-        var address = checked((ulong)window.Address + (ulong)localOffset);
-        var kind = window.Cuda ? "vram" : "dram";
-        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["x-rustfs-nixl-agent"] = window.Agent,
-            ["x-rustfs-nixl-metadata"] = window.Metadata,
-            ["x-rustfs-nixl-buffer"] = FormattableString.Invariant($"{kind}:{window.Device}:{address}:{size}")
-        };
-        if (get) headers["If-Match"] = new EntityTagHeaderValue($"\"{meta!.ETag}\"").ToString();
-        if (range) headers["Range"] = FormattableString.Invariant($"bytes={start}-{start + size - 1}");
-        AwsSigV4Signer.SignHeaders(headers, method.Method, path, query, authority, AwsSigV4Signer.UnsignedPayload, settings);
-        foreach (var header in headers)
-        {
-            if (header.Value.Any(char.IsControl) || !request.Headers.TryAddWithoutValidation(header.Key, header.Value))
-                throw new InvalidDataException("Invalid control header.");
-        }
-        request.Headers.ConnectionClose = true;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(settings.RequestTimeout);
+        bool cu = Backend == RdmaBackend.CuObject;
+        bool uncertain = false;
         ct.ThrowIfCancellationRequested();
-        bool confirmed = false;
         try
         {
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (cu)
+                headers["x-amz-rdma-token"] = window.AcquireToken(localOffset, size, get);
+            else
+            {
+                var address = checked((ulong)window.Address + (ulong)localOffset);
+                var kind = window.Cuda ? "vram" : "dram";
+                headers["x-rustfs-nixl-agent"] = window.Agent;
+                headers["x-rustfs-nixl-metadata"] = window.Metadata;
+                headers["x-rustfs-nixl-buffer"] = FormattableString.Invariant($"{kind}:{window.Device}:{address}:{size}");
+            }
+            if (get) headers["If-Match"] = new EntityTagHeaderValue($"\"{meta!.ETag}\"").ToString();
+            if (range) headers["Range"] = FormattableString.Invariant($"bytes={start}-{start + size - 1}");
+            AwsSigV4Signer.SignHeaders(headers, method.Method, path, query, authority, AwsSigV4Signer.UnsignedPayload, settings);
+            foreach (var header in headers)
+            {
+                if (header.Value.Any(char.IsControl) || !request.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                    throw new InvalidDataException("Invalid control header.");
+            }
+            request.Headers.ConnectionClose = true;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(settings.RequestTimeout);
+            ct.ThrowIfCancellationRequested();
+            uncertain = true;
             using var response = await control.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             int status = range ? 206 : 200;
             if ((int)response.StatusCode != status || response.RequestMessage?.RequestUri != request.RequestUri ||
                 Single(response, "x-amz-rdma-reply") != status.ToString(CultureInfo.InvariantCulture) ||
                 Single(response, "x-amz-rdma-bytes-transferred") != size.ToString(CultureInfo.InvariantCulture) ||
                 !await EmptyBody(response.Content, timeout.Token).ConfigureAwait(false))
-                throw new InvalidDataException($"Unconfirmed NIXL transfer (HTTP {(int)response.StatusCode}).");
-            confirmed = true;
+                throw new InvalidDataException($"Unconfirmed RDMA transfer (HTTP {(int)response.StatusCode}).");
+            uncertain = false;
             var rawTag = Single(response, "ETag");
             if (!EntityTagHeaderValue.TryParse(rawTag, out var parsed) || parsed.IsWeak || parsed.Tag == "*")
                 throw new InvalidDataException("Missing or invalid ETag.");
@@ -306,7 +327,12 @@ public sealed class RdmaObjectClient : IAsyncDisposable
         }
         finally
         {
-            if (!confirmed) { poisoned = true; window.Quarantine(); }
+            if (uncertain) { poisoned = true; window.Quarantine(); }
+            else if (cu)
+            {
+                try { window.ReleaseToken(); }
+                catch { poisoned = true; window.Quarantine(); throw; }
+            }
         }
     }
 

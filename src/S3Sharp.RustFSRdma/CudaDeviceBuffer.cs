@@ -59,7 +59,7 @@ public sealed class CudaDeviceBuffer
         return (nint)checked((nuint)Address + (nuint)offset);
     }
 
-    internal IWindow Register(long offset, long length, string devices)
+    internal IWindow Register(long offset, long length, string devices, RdmaBackend backend = RdmaBackend.Nixl)
     {
         var pointer = Slice(offset, length);
         if (Interlocked.CompareExchange(ref state, 1, 0) != 0)
@@ -71,7 +71,7 @@ public sealed class CudaDeviceBuffer
             lease = acquireLease() ?? throw new InvalidOperationException("Missing CUDA lease.");
             using var binding = Bind();
             CudaDriver.Validate(pointer, length, DeviceOrdinal);
-            registered = new RegisteredDevice(this, lease, pointer, length, devices);
+            registered = new RegisteredDevice(this, lease, pointer, length, devices, backend);
             return registered;
         }
         catch
@@ -92,13 +92,15 @@ public sealed class CudaDeviceBuffer
     {
         private readonly CudaDeviceBuffer buffer;
         private readonly IDisposable lease;
-        private readonly NixlWindow native;
+        private readonly IWindow native;
         private bool closed;
-        public RegisteredDevice(CudaDeviceBuffer buffer, IDisposable lease, nint pointer, long length, string devices)
+        public RegisteredDevice(CudaDeviceBuffer buffer, IDisposable lease, nint pointer, long length, string devices, RdmaBackend backend = RdmaBackend.Nixl)
         {
             this.buffer = buffer;
             this.lease = lease;
-            native = new NixlWindow(length, devices, pointer, buffer.DeviceOrdinal, this);
+            native = backend == RdmaBackend.CuObject
+                ? new CuObjectWindow(length, pointer, buffer.DeviceOrdinal, this)
+                : new NixlWindow(length, devices, pointer, buffer.DeviceOrdinal, this);
         }
         public string Agent => native.Agent;
         public string Metadata => native.Metadata;
@@ -108,6 +110,17 @@ public sealed class CudaDeviceBuffer
         public long Capacity => native.Capacity;
         public void Load(byte[] data, int count) => throw new NotSupportedException();
         public void Store(byte[] data, int count) => throw new NotSupportedException();
+        public string AcquireToken(long offset, int size, bool get)
+        {
+            using var binding = buffer.Bind();
+            return native.AcquireToken(offset, size, get);
+        }
+        public void ReleaseToken()
+        {
+            using var binding = buffer.Bind();
+            CudaDriver.Visible();
+            native.ReleaseToken();
+        }
         public void Quarantine()
         {
             Volatile.Write(ref buffer.state, 2);
@@ -155,7 +168,7 @@ internal static partial class CudaDriver
     internal static void Validate(nint address, long length, int device)
     {
         if (!(OperatingSystem.IsLinux() || OperatingSystem.IsWindows()) || RuntimeInformation.ProcessArchitecture != Architecture.X64)
-            throw new PlatformNotSupportedException("NIXL CUDA requires Linux or Windows x64.");
+            throw new PlatformNotSupportedException("CUDA requires Linux or Windows x64.");
         // CUDA driver pointer attributes: context, memory type, managed allocation, device ordinal.
         if (Current(out var current) != 0 || current == 0 ||
             Context(out var owner, 1, address) != 0 || owner != current ||

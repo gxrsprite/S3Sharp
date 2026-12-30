@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Version>1.2.0</Version>
     <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>RustFS RDMA transfers for .NET 8, 9, 10 and 11 on Linux x64 only. Requires a NIXL-enabled RustFS server, NIXL and UCX. Supports multipart uploads, full and range downloads, and optional HTTP fallback. Windows RDMA is unsupported.</Description>
-    <PackageTags>s3;rustfs;rdma;roce;nixl;ucx;linux</PackageTags>
-    <PackageReleaseNotes>First release. RDMA is supported on Linux x64 only. Includes the Linux bridge. Install NIXL and UCX separately. Host-memory RoCE v2 transfers were verified with RustFS 1.1.0. Direct CUDA downloads are experimental.</PackageReleaseNotes>
+    <Description>RustFS RDMA transfers for .NET 8, 9, 10 and 11 on Linux x64 only. Requires a matching RustFS server and either NIXL/UCX or NVIDIA cuObject. Supports multipart uploads, full and range downloads, and optional HTTP fallback. Windows RDMA is unsupported.</Description>
+    <PackageTags>s3;rustfs;rdma;roce;nixl;ucx;cuobject;linux</PackageTags>
+    <PackageReleaseNotes>Adds NVIDIA cuObject alongside NIXL/UCX and streams multipart uploads beyond 4 GiB. Both RDMA backends passed 4 GiB + 4093 byte host-memory and Range tests over RoCE. RDMA requires Linux x64. Direct CUDA downloads remain experimental.</PackageReleaseNotes>
     <NixlBridge Condition="'$(NixlBridge)' == ''">$(RepoRoot)artifacts/native/linux-x64/Release/libs3sharp_nixl.so</NixlBridge>
     <NixlBridge Condition="!Exists('$(NixlBridge)') And Exists('../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so')">../../native/s3sharp_nixl/target/release/libs3sharp_nixl.so</NixlBridge>
+    <CuObjectBridge Condition="'$(CuObjectBridge)' == ''">$(RepoRoot)artifacts/native/linux-x64/cuobject/libs3sharp_cuobject.so</CuObjectBridge>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <WindowsNixlBridge Condition="'$(WindowsNixlBridge)' == ''">$(RepoRoot)artifacts/native/win-x64/Release/s3sharp_nixl.dll</WindowsNixlBridge>
   </PropertyGroup>
@@ -14,6 +16,8 @@
     <ProjectReference Include="../S3Sharp/S3Sharp.csproj" />
     <InternalsVisibleTo Include="S3Sharp.RustFSRdma.Tests" />
     <InternalsVisibleTo Include="S3Sharp.RustFSRdma.ILGPU" />
+    <None Include="../../native/s3sharp_cuobject/CMakeLists.txt;../../native/s3sharp_cuobject/bridge.cpp" Pack="true" PackagePath="native-source/cuobject/" />
+    <None Include="$(CuObjectBridge)" Condition="Exists('$(CuObjectBridge)')" Link="libs3sharp_cuobject.so" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/linux-x64/native/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../native/s3sharp_nixl/CMakeLists.txt" Pack="true" PackagePath="native-source/" />
     <None Include="../../native/s3sharp_nixl/src/bridge.cpp" Pack="true" PackagePath="native-source/src/" />
@@ -21,7 +25,7 @@
     <None Include="$(WindowsNixlBridge)" Condition="Exists('$(WindowsNixlBridge)')" Link="s3sharp_nixl.dll" CopyToOutputDirectory="PreserveNewest" Pack="false" />
     <None Include="$(NixlBridge)" Condition="Exists('$(NixlBridge)')" Link="libs3sharp_nixl.so" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/linux-x64/native/" />
   </ItemGroup>
-  <Target Name="CheckLinuxNixlBridge" BeforeTargets="GenerateNuspec">
-    <Error Condition="!Exists('$(NixlBridge)')" Text="Build libs3sharp_nixl.so for Linux x64 or supply -p:NixlBridge=... before packing. See README.md." />
+  <Target Name="CheckLinuxBridges" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(NixlBridge)') And !Exists('$(CuObjectBridge)')" Text="Build a Linux x64 bridge or supply -p:NixlBridge=... or -p:CuObjectBridge=... before packing. See README.md." />
   </Target>
 </Project>

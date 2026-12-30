@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 namespace S3Sharp.RustFSRdma;
 
 public enum RdmaMode { Off, Auto, Require }
-public enum TransferPath { Http, NixlHost, NixlCuda }
+public enum RdmaBackend { Nixl, CuObject }
+public enum TransferPath { Http, NixlHost, NixlCuda, CuObjectHost, CuObjectCuda }
 
 public readonly record struct HostRegistrationProbe(bool Available, string? Failure, string? Detail);
 
@@ -11,16 +12,31 @@ public static class RdmaNative
 {
     /// <summary>Register and release a local DRAM page without sending S3 requests.
     /// Success does not establish remote connectivity, RoCE transport or GPU support.</summary>
-    public static HostRegistrationProbe ProbeHostRegistration(string ucxDevices = "")
+    public static HostRegistrationProbe ProbeHostRegistration(string ucxDevices = "") =>
+        ProbeHostRegistration(RdmaBackend.Nixl, ucxDevices);
+
+    public static HostRegistrationProbe ProbeHostRegistration(RdmaBackend backend, string ucxDevices = "")
     {
+        if (!Enum.IsDefined(backend)) throw new ArgumentOutOfRangeException(nameof(backend));
         ArgumentNullException.ThrowIfNull(ucxDevices);
         try
         {
+            if (backend == RdmaBackend.CuObject)
+            {
+                using var cu = new CuObjectWindow(4096);
+                try { cu.AcquireToken(0, 4096, true); }
+                finally
+                {
+                    try { cu.ReleaseToken(); }
+                    catch { cu.Quarantine(); throw; }
+                }
+                return new(true, null, null);
+            }
             using var window = new NixlWindow(4096, ucxDevices);
             return new(true, null, null);
         }
         catch (Exception e) when (e is NotSupportedException or DllNotFoundException or
-            EntryPointNotFoundException or BadImageFormatException or InvalidDataException)
+            EntryPointNotFoundException or BadImageFormatException or InvalidDataException or IOException)
         {
             return new(false, e.GetType().Name, e.Message);
         }
@@ -29,6 +45,7 @@ public static class RdmaNative
 
 public sealed record RdmaOptions
 {
+    public RdmaBackend Backend { get; init; } = RdmaBackend.Nixl;
     public RdmaMode Mode { get; init; } = RdmaMode.Off;
     public Uri? TrustedEndpoint { get; init; }
     public bool AllowPlaintext { get; init; }
@@ -56,6 +73,8 @@ internal interface IWindow : IDisposable
     long Capacity { get; }
     void Store(byte[] source, int count);
     void Load(byte[] destination, int count);
+    string AcquireToken(long offset, int size, bool get) => throw new NotSupportedException();
+    void ReleaseToken() => throw new NotSupportedException();
     void Quarantine();
 }
 

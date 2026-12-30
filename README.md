@@ -6,12 +6,18 @@ Lightweight, high-performance, NativeAOT-ready S3-compatible client for .NET (Mi
 
 | Package | Description | Runtime Dependencies (.NET 8+) | Target Frameworks |
 |---|---|---|---|
-| **`S3Sharp`** | Core S3 client using official `System.Net.Http.HttpClient` (`SocketsHttpHandler`) | **Zero** | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
-| **`S3Sharp.TouchSocket`** | Optional `TouchSocket.Http` transport provider (`options.UseTouchSocket()`) | `S3Sharp`, `TouchSocket.Http` | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
-| [`S3Sharp.RustFSRdma`](https://www.nuget.org/packages/S3Sharp.RustFSRdma/) | RustFS multipart uploads and full or range downloads over RDMA | S3Sharp, Linux x64, NIXL and UCX | `net8.0`, `net9.0`, `net10.0`, `net11.0` |
-| [`S3Sharp.RustFSRdma.ILGPU`](https://www.nuget.org/packages/S3Sharp.RustFSRdma.ILGPU/) | ILGPU staging and experimental direct CUDA downloads | S3Sharp.RustFSRdma, ILGPU 1.5.3 | `net8.0`, `net9.0`, `net10.0`, `net11.0` |
+| [`S3Sharp`](https://www.nuget.org/packages/S3Sharp/) | Core S3 client using official `System.Net.Http.HttpClient` (`SocketsHttpHandler`) | **Zero** | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
+| [`S3Sharp.TouchSocket`](https://www.nuget.org/packages/S3Sharp.TouchSocket/) | Optional `TouchSocket.Http` transport provider (`options.UseTouchSocket()`) | [`S3Sharp`](https://www.nuget.org/packages/S3Sharp/), [`TouchSocket.Http`](https://www.nuget.org/packages/TouchSocket.Http/) | `net462`, `netstandard2.0`, `netstandard2.1`, `net6.0`, `net8.0`, `net9.0`, `net10.0`, `net11.0` |
+| [`S3Sharp.RustFSRdma`](https://www.nuget.org/packages/S3Sharp.RustFSRdma/) | RustFS multipart uploads and full or range downloads over RDMA | [`S3Sharp`](https://www.nuget.org/packages/S3Sharp/), Linux x64, NIXL/UCX or cuObject | `net8.0`, `net9.0`, `net10.0`, `net11.0` |
+| [`S3Sharp.RustFSRdma.ILGPU`](https://www.nuget.org/packages/S3Sharp.RustFSRdma.ILGPU/) | ILGPU staging and experimental direct CUDA downloads | [`S3Sharp.RustFSRdma`](https://www.nuget.org/packages/S3Sharp.RustFSRdma/), [`ILGPU`](https://www.nuget.org/packages/ILGPU/) 1.5.3 | `net8.0`, `net9.0`, `net10.0`, `net11.0` |
 
-**RustFS RDMA is supported on Linux x64 only.** It requires a RustFS endpoint with NIXL enabled. Windows and macOS clients can use ordinary S3 HTTP transfers. The core client and TouchSocket transport have no NIXL dependency.
+**RustFS RDMA is supported on Linux x64 only.** Select the [backend matching the RustFS server build](https://www.nuget.org/packages/S3Sharp.RustFSRdma/) with `RdmaOptions.Backend`. Windows and macOS clients can use ordinary S3 HTTP transfers. The core client and TouchSocket transport have no RDMA dependency.
+
+## RustFS RDMA 1.2.0
+
+- Choose NIXL/UCX or NVIDIA cuObject with the same client. HTTP remains the default.
+- Stream objects beyond 4 GiB with 64-bit offsets. Both RDMA backends passed host-memory and ILGPU CPU tests over RoCE. Direct CUDA downloads remain experimental.
+- Both extensions target .NET 8 through 11 and use S3Sharp 1.1.0.
 
 ## What's new in 1.1.0
 

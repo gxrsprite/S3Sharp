@@ -26,7 +26,7 @@ public static class AcceleratorTransfers
         return result;
     }
 
-    /// <summary>Allocate dedicated CUDA memory and register its native address with NIXL.
+    /// <summary>Allocate dedicated CUDA memory and register its native address with the selected RDMA backend.
     /// Keep the accelerator alive for this operation and for the returned buffer's lifetime.</summary>
     public static async Task<CudaDownload> GetToCudaDirectAsync(this RdmaObjectClient client,
         string bucket, string key, CudaAccelerator accelerator, long maxBytes,
@@ -44,7 +44,7 @@ public static class AcceleratorTransfers
                 buffer = accelerator.Allocate1D<byte>(count);
                 registration = new CudaDeviceBuffer(buffer.NativePtr, buffer.LengthInBytes, accelerator.DeviceId,
                     () => accelerator.BindScoped(), () => new AllocationLease(buffer));
-                return registration.Register(0, count, devices);
+                return registration.Register(0, count, devices, client.Backend);
             }, cancellationToken).ConfigureAwait(false);
             return new CudaDownload(buffer!, result);
         }
